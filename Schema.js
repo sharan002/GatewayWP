@@ -173,6 +173,35 @@ chatSchema.statics.getNextAssignee = async function(branch) {
   return staffs[nextIndex].username;
 };
 
+// Meta Ads leads ("Meta Ads" / "Meta ads" / "metaads") are not location-restricted.
+const isMetaLead = (leadfrom) => /^meta\s*-?\s*ads$/i.test(String(leadfrom || "").trim());
+
+// Random allocation for Meta leads: pick a random branch (among branches that have an eligible
+// counsellor), then a random counsellor inside it. If the lead already carries a branch, only
+// that branch is used. Returns { username, branch } or null when nobody is eligible.
+chatSchema.statics.getRandomMetaAssignee = async function(branch) {
+  const User = mongoose.model("User");
+
+  const db = mongoose.connection.db;
+  const excludedConfig = db ? await db.collection('configs').findOne({ key: 'auto_assign_excluded_staffs' }) : null;
+  const excludedStaffs = excludedConfig ? excludedConfig.value : [];
+
+  const staffs = (await User.find({ role: 'user' }).select('username branch').lean())
+    .filter(s => s.username && !excludedStaffs.includes(s.username) && (!branch || s.branch === branch));
+  if (staffs.length === 0) return null;
+
+  const byBranch = {};
+  for (const s of staffs) {
+    const key = s.branch || "";
+    if (!byBranch[key]) byBranch[key] = [];
+    byBranch[key].push(s);
+  }
+  const branchKeys = Object.keys(byBranch);
+  const pool = byBranch[branchKeys[Math.floor(Math.random() * branchKeys.length)]];
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  return { username: pick.username, branch: pick.branch || "" };
+};
+
 // --- Pre-Save Hook for Auto Assignment ---
 chatSchema.pre('save', async function(next) {
   console.log("pre reached")
@@ -187,10 +216,19 @@ chatSchema.pre('save', async function(next) {
         const autoAssignEnabled = config ? !!config.value : true;
 
         if (autoAssignEnabled) {
-          const assignee = await this.constructor.getNextAssignee(this.branch);
-          if (assignee) {
-            console.log(assignee)
-            this.assignedto = assignee;
+          if (isMetaLead(this.leadfrom)) {
+            const pick = await this.constructor.getRandomMetaAssignee(this.branch);
+            if (pick) {
+              this.assignedto = pick.username;
+              // Record the branch of the chosen counsellor so later auto-transfers stay inside it.
+              if (!this.branch && pick.branch) this.branch = pick.branch;
+            }
+          } else {
+            const assignee = await this.constructor.getNextAssignee(this.branch);
+            if (assignee) {
+              console.log(assignee)
+              this.assignedto = assignee;
+            }
           }
         }
       }
@@ -238,6 +276,9 @@ chatSchema.post("findOneAndUpdate", async function (doc) {
       assignedTo: newAssignedTo,
       userNumber: doc.userNumber,
       userName: doc.userName,
+      branch: doc.branch || null,
+      source: doc.leadfrom || null,
+      transferredFrom: oldAssignedTo,
       message: `Lead assigned to ${newAssignedTo}`
     });
   } catch (err) {
@@ -260,6 +301,8 @@ chatSchema.post("save", async function (doc) {
       assignedTo: doc.assignedto,
       userNumber: doc.userNumber,
       userName: doc.userName,
+      branch: doc.branch || null,
+      source: doc.leadfrom || null,
       message: `New lead assigned to ${doc.assignedto}`
     });
   } catch (err) {

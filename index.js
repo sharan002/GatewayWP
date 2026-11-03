@@ -823,7 +823,9 @@ if (msg?.referral) {
         } : {})
       });
       // Counsellor is picked branch-wise, so assignment waits until the lead chooses a branch.
-      userChat.$locals.skipAutoAssign = true;
+      // Meta Ads leads are not location-restricted: they are randomly allocated across branches
+      // and counsellors on save (see getRandomMetaAssignee), so no branch question is asked.
+      if (!leadFromAds || tempLead) userChat.$locals.skipAutoAssign = true;
       await userChat.save();
 
       if (tempLead) {
@@ -834,7 +836,9 @@ if (msg?.referral) {
 
       await sendMessage(from, `Hi ${userName}, Thanks for choosing Gateway Software Solutions`);
       // await sendInitialTwoButtons(from);
-      await sendBranchSelectionButtons(from);
+      // Meta leads that were randomly allocated (branch set on save) skip the branch question.
+      if (userChat.branch && userChat.assignedto) await sendCourseSelectionButtons(from);
+      else await sendBranchSelectionButtons(from);
       return res.sendStatus(200);
     }
 
@@ -3878,7 +3882,7 @@ app.post("/leadmsg/bulk-temp", async (req, res) => {
 app.post("/notify/crm", async (req, res) => {
   console.log(req.body)
   try {
-    const { leadId, assignedTo, userNumber, userName } = req.body;
+    const { leadId, assignedTo, userNumber, userName, branch, source, transferredFrom } = req.body;
 
     // 1️⃣ Validate request body
     if (!leadId || !assignedTo ) {
@@ -3901,9 +3905,13 @@ app.post("/notify/crm", async (req, res) => {
 
 const notificationPayload =
   `Hi ${counsellor.username}, 👋\n\n` +
-  `📌 *New Lead Assigned*\n\n` +
+  `📌 *${transferredFrom ? "Lead Transferred To You" : "New Lead Assigned"}*\n\n` +
   `👤 *Name:* ${userName}\n` +
-  `📞 *Mobile Number:* ${userNumber}\n\n` +
+  `📞 *Mobile Number:* ${userNumber}\n` +
+  (branch ? `🏢 *Branch:* ${branch}\n` : "") +
+  (source ? `📣 *Source:* ${source}\n` : "") +
+  (transferredFrom ? `🔁 *Transferred from:* ${transferredFrom}\n` : "") +
+  `\n` +
   `🔗 Please login to view details:\n` +
   `https://ask4people.in`;
 
