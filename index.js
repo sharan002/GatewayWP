@@ -317,7 +317,7 @@ async function autoassign(leadId) {
 
   try {
     const response = await fetch(
-      `https://ask4people.in/crmapi/leads/backend/${leadId}`,
+      `https://gateway.botkovai.in/crmgateway/leads/backend/${leadId}`,
       {
         method: "POST",
       }
@@ -382,10 +382,10 @@ async function notifyCounsellorOfReply(userChat, reason, campaignName) {
       `📞 *Mobile Number:* ${userChat.userNumber}\n` +
       campaignLine + `\n` +
       `🔗 Please login to view details:\n` +
-      `https://ask4people.in`;
+      `https://gateway.botkovai.in`;
 
     await sendMessage(counsellor.userNumber, notificationPayload);
-    await sendMessage("919597271533",notificationPayload)
+    await sendMessage("919994993885",notificationPayload)
   } catch (err) {
     console.error("Error notifying counsellor of reply:", err);
   }
@@ -411,7 +411,7 @@ async function sendMessage(to, text) {
 // STT/TTS both go through the sarvam service (d:\Etherservices\sarvam) so
 // the TTS_PROVIDER switch there (Sarvam Bulbul vs Cartesia Sonic) is the one
 // place that controls voice-output billing for every channel, not just this one.
-const SARVAM_SERVICE_URL = process.env.SARVAM_SERVICE_URL || "http://localhost:7000";
+// const SARVAM_SERVICE_URL = process.env.SARVAM_SERVICE_URL || "http://localhost:7000";
 
 async function downloadWhatsAppMedia(mediaId) {
   const metaRes = await fetch(`https://graph.facebook.com/v20.0/${mediaId}`, {
@@ -630,7 +630,7 @@ function isDuplicateMessage(messageId) {
 // Admin number that owns the manager RAG chatbot (see the "report" and
 // manager-chat branches below) — mirrors CRM-app-be's MANAGER_ADMIN_NUMBER.
 // const MANAGER_ADMIN_NUMBER = "919360549855";
-const MANAGER_ADMIN_NUMBER = "919597271533";
+const MANAGER_ADMIN_NUMBER = "919994993885";
 
 // Lets MANAGER_ADMIN_NUMBER toggle (by texting "change") between the manager
 // RAG chatbot and chatting normally like any other user.
@@ -701,7 +701,7 @@ app.post("/webhook", async (req, res) => {
       }
     }
 
-    if (from === "919597271533" && msgBody.toLowerCase() === "report") {
+    if (from === "919994993885" && msgBody.toLowerCase() === "report") {
       sendDailyReport();
       return res.sendStatus(200);
     }
@@ -894,20 +894,27 @@ if (msg?.referral) {
 
       console.log(`📌 User selected: ${replyTitle} (${replyId})`);
 
-      // save course
-      userChat.course = replyTitle;
+      // "Other Courses" -> ask for the remaining courses, don't save a course yet
+      if (replyId === "course_other") {
+        await sendOtherCourseSelectionButtons(from);
+        return res.sendStatus(200);
+      }
+
+      // save course (full course name, since list row titles are length-limited)
+      const selectedCourse = COURSE_OPTIONS[replyId]?.course || replyTitle;
+      userChat.course = selectedCourse;
       await userChat.save();
 
   const messages = [
-    `Excellent choice *${replyTitle}*! 🚀\nIt’s a highly growing skill in the industry.\nWould you like to know more about this course? Just reply here and I'll help you 😊`,
+    `Excellent choice *${selectedCourse}*! 🚀\nIt’s a highly growing skill in the industry.\nWould you like to know more about this course? Just reply here and I'll help you 😊`,
 
-    `Great pick choosing *${replyTitle}*! 🔥\nThere is huge demand for this skill right now.\nDo you want to know about syllabus, duration, and career opportunities?`,
+    `Great pick choosing *${selectedCourse}*! 🔥\nThere is huge demand for this skill right now.\nDo you want to know about syllabus, duration, and career opportunities?`,
 
-    `Awesome! *${replyTitle}* is one of the most in-demand technologies today 📈\nShall I share more details about the course and job opportunities?`,
+    `Awesome! *${selectedCourse}* is one of the most in-demand technologies today 📈\nShall I share more details about the course and job opportunities?`,
 
-    `Good decision selecting *${replyTitle}*! 💼\nMany companies are actively hiring professionals in this field.\nWould you like to explore the course details?`,
+    `Good decision selecting *${selectedCourse}*! 💼\nMany companies are actively hiring professionals in this field.\nWould you like to explore the course details?`,
 
-    `Nice choice with *${replyTitle}*! 👨‍💻\nThis course can open great career opportunities.\nDo you want me to explain the syllabus and training process?`
+    `Nice choice with *${selectedCourse}*! 👨‍💻\nThis course can open great career opportunities.\nDo you want me to explain the syllabus and training process?`
   ];
 
 // Pick random message
@@ -916,7 +923,7 @@ const randomMessage = messages[Math.floor(Math.random() * messages.length)];
 
 
     // await sendMessage(from, randomMessage);
-     await sendMessagecourse(from,randomMessage,replyTitle)
+     await sendMessagecourse(from,randomMessage,selectedCourse)
       return res.sendStatus(200);
     }
 
@@ -1357,7 +1364,7 @@ app.post("/email/demobooking",async(req,res)=>{
         await sendMessage(assignedUser.userNumber, msg);
         // await sendMessage("919597271533", msg);
         const adminMsg = `${msg}\nAssigned User: ${assignedUser.userNumber}`;
-       await sendMessage("919597271533", adminMsg);
+       await sendMessage("919994993885", adminMsg);
       }
     }
 
@@ -1944,95 +1951,84 @@ async function sendBranchSelectionButtons(to) {
   }
 }
 
-async function sendCourseSelectionButtons(to) {
+// WhatsApp list messages allow max 10 rows and 24-char titles, so courses are split
+// across two lists: the main list ends with "Other Courses", which opens the second list.
+// COURSE_OPTIONS maps a row id to the full course name that gets saved on the lead.
+const COURSE_OPTIONS = {
+  course_gen: { title: "GEN AI", course: "GEN AI" },
+  course_prompt: { title: "Prompt Engineering", course: "Prompt Engineering" },
+  course_aiot: { title: "AIoT", course: "AIoT" },
+  course_embedded: { title: "Embedded Systems & IoT", course: "Embedded Systems & IoT" },
+  course_mobile: { title: "Mobile App Development", course: "Mobile App Development" },
+  course_cyber: { title: "Cyber Security", course: "Cyber Security" },
+  course_soc: { title: "SOC Analyst", course: "SOC Analyst" },
+  course_py: { title: "Python Full Stack", course: "Python Full Stack" },
+  course_jv: { title: "Java & AEM Full Stack", course: "Java Full Stack & AEM Full Stack" },
+  course_dotnet: { title: ".NET Full Stack", course: ".NET Full Stack" },
+  course_angreact: { title: "Angular & React Stack", course: "Angular and React Full Stack" },
+  course_MERN: { title: "MERN Stack Development", course: "MERN Stack Development" },
+  course_da: { title: "Data Analytics", course: "Data Analytics" },
+  course_dsai: { title: "Data Science & AI", course: "Data Science & AI" },
+  course_dm: { title: "Digital Marketing", course: "Digital Marketing" },
+  course_testing: { title: "Software Testing", course: "Software Testing" },
+};
+const MAIN_COURSE_IDS = ["course_gen", "course_prompt", "course_aiot", "course_embedded", "course_mobile", "course_cyber", "course_soc", "course_py", "course_jv"];
+const OTHER_COURSE_IDS = ["course_dotnet", "course_angreact", "course_MERN", "course_da", "course_dsai", "course_dm", "course_testing"];
+
+function courseRows(ids) {
+  return ids.map((id) => {
+    const { title, course } = COURSE_OPTIONS[id];
+    const row = { id, title };
+    if (course !== title) row.description = course;
+    return row;
+  });
+}
+
+async function postCourseList(to, interactive) {
   try {
-    const response = await axios.post(
+    await axios.post(
       `https://graph.facebook.com/v20.0/${PHONE_NUMBER_ID}/messages`,
-      {
-        messaging_product: "whatsapp",
-        to,
-        type: "interactive",
-        interactive: {
-          type: "list",
-          header: {
-            type: "text",
-            text: "📚 Course to enquire",
-          },
-          body: {
-            text: "👋 Hello! I’m Minmini, your AI counselor from Gateway Software Solutions. I can guide you about our courses, placements, and career paths. All our courses include AI. Please tell me which course interests you — I’ll help you take the next step!",
-          },
-          footer: {
-            text: "Pick one option",
-          },
-          action: {
-            button: "Select Course",
-            sections: [
-              {
-                // title: "Inclusive of AI",
-                rows: [
-                    {
-                    id: "college_intern",
-                    title: "College Internship",
-                  },
-                  {
-                    id: "course_py",
-                    title: "Python Fullstack with AI",
-                    // description: "Django + React with AI",
-                  },
-                  {
-                    id: "course_jv",
-                    title: "Java Fullstack with AI",
-                    // description: "Springboot with AI",
-                  },
-                  {
-                    id: "course_MERN",
-                    title: "MERN Stack with AI",
-                    // description: "React + Node with AI",
-                  },
-                  {
-                    id: "Data Analytics",
-                    title: "Data Analytics",
-                    // description: "Analyze data",
-                  },
-                  {
-                    id: "Data_Science",
-                    title: "Data Science",
-                    // description: "Data Science",
-                  },
-                  {
-                    id: "course_gen",
-                    title: "Gen AI",
-                    // description: "Django + React with AI",
-                  },
-
-                   {
-                    id: "Digital_Marketing",
-                    title: "Digital Marketing",
-                    // description: "with AI",
-                  },
-                  {
-                    id: "course_meta",
-                    title: "Meta Course",
-                  }
-
-                ],
-              },
-            ],
-          },
-        },
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${ACCESS_TOKEN}`,
-          "Content-Type": "application/json",
-        },
-      }
+      { messaging_product: "whatsapp", to, type: "interactive", interactive },
+      { headers: { Authorization: `Bearer ${ACCESS_TOKEN}`, "Content-Type": "application/json" } }
     );
-
-    // console.log("✅ Sent course list successfully:", response.data);
   } catch (error) {
     console.error("❌ Error sending course list:", error.response?.data || error);
   }
+}
+
+async function sendCourseSelectionButtons(to) {
+  await postCourseList(to, {
+    type: "list",
+    header: { type: "text", text: "📚 Course to enquire" },
+    body: {
+      text: "👋 Hello! I’m Minmini, your AI counselor from Gateway Software Solutions. I can guide you about our courses, placements, and career paths. All our courses include AI. Please tell me which course interests you — I’ll help you take the next step!",
+    },
+    footer: { text: "Pick one option" },
+    action: {
+      button: "Select Course",
+      sections: [
+        {
+          rows: [
+            ...courseRows(MAIN_COURSE_IDS),
+            { id: "course_other", title: "Other Courses", description: "Data Analytics, Data Science, more" },
+          ],
+        },
+      ],
+    },
+  });
+}
+
+async function sendOtherCourseSelectionButtons(to) {
+  await postCourseList(to, {
+    type: "list",
+    header: { type: "text", text: "📚 More Courses" },
+    body: { text: "Please pick the course you’d like to enquire about 👇" },
+    footer: { text: "Pick one option" },
+    action: {
+      button: "Select Course",
+      sections: [{ rows: courseRows(OTHER_COURSE_IDS) }],
+    },
+  });
 }
 
 
@@ -2224,7 +2220,7 @@ app.post("/api/uploadExcel", async (req, res) => {
 
 
 const companyUrls = [
-"https://minicrm.appincoimbatore.com/knowledge-base.html"
+"https://metacrm.gatewaysoftwaresolutions.com/knowledge.html"
 ];
 
 let dynamicCompanyInfo = ""; // store the fetched data
@@ -3156,7 +3152,7 @@ app.post("/login-log", async (req, res) => {
 
     console.log(login_msg);
 
-    await sendMessage("919597271533", login_msg);
+    await sendMessage("919994993885", login_msg);
 
     res.json({ success: true });
 
@@ -3347,7 +3343,7 @@ app.post("/new/batch-assigned", async (req, res) => {
       console.error("Trainer WA notification failed:", trainerResult.reason?.message);
     }
     
-    sendMessage("919597271533",`Hi ${ trainerName || "Trainer"}, a new student has been assigned to your batch.Student:  ${studentName || "Student"}, Batch ID: ${batchId}, Start Date: ${batchDate}, Course: ${course}. Please prepare accordingly!`)
+    sendMessage("919994993885",`Hi ${ trainerName || "Trainer"}, a new student has been assigned to your batch.Student:  ${studentName || "Student"}, Batch ID: ${batchId}, Start Date: ${batchDate}, Course: ${course}. Please prepare accordingly!`)
     return res.json({
       success: true,
       message: "Batch assignment notifications processed",
@@ -3745,7 +3741,7 @@ app.post("/leadmsg/crm", async (req, res) => {
     let success = 0;
     let failed = 0;
     await Sendbulkmessage(couns_number,cleanMessage)
-    await sendMessage("919597271533",cleanMessage) //Mohan Number
+    await sendMessage("919994993885",cleanMessage) //Mohan Number
     for (let i = 0; i < chats.length; i += BATCH_SIZE) {
       const batch = chats.slice(i, i + BATCH_SIZE);
       const sentChatIds = [];
@@ -4277,7 +4273,7 @@ async function counsellorFeesReminder() {
       message += `Please follow up and update payment status in CRM. \n— Appin Technology`;
 
       await sendWhatsAppMessage(counsellor.userNumber, message);
-      await sendMessage("919597271533",message)
+      await sendMessage("919994993885",message)
       console.log(`✅ Fee reminder sent to counsellor ${counsellor.username} (${counsellor.userNumber}) for ${leads.length} students`);
     }
   } catch (err) {
@@ -4870,7 +4866,7 @@ async function sendDailyReport() {
       return;
     }
 
-    await sendMessage("919597271533",msg)
+    await sendMessage("919994993885",msg)
 
     console.log("✅ Daily WhatsApp report sent successfully");
   } catch (err) {
@@ -4980,6 +4976,8 @@ app.post("/training/trigger-now", async (req, res) => {
 const COURSE_SYLLABUS = {
     "Python Fullstack with AI": "https://appincoimbatore.com/full-stack-python-syllabus.html",
     "Java Fullstack with AI": "https://appincoimbatore.com/full-stack-java-syllabus.html",
+    "Python Full Stack": "https://appincoimbatore.com/full-stack-python-syllabus.html",
+    "Java Full Stack & AEM Full Stack": "https://appincoimbatore.com/full-stack-java-syllabus.html",
     "Data Analytics": "https://appincoimbatore.com/data-analytics-syllabus.html",
     "Digital Marketing": "https://appincoimbatore.com/digital-marketing-syllabus.html",
 }
@@ -5231,8 +5229,8 @@ cron.schedule("0 17 * * *", async () => {
 // WhatsApp number since 12:00 AM IST today, since their 24-hour customer-service
 // window (needed for free-form outbound texts) may have lapsed. Admin's own
 // number is always treated as within-window, so a plain text send is used.
-const ADMIN_ESCALATION_NUMBER = "919597271533";
-// 919597271533
+const ADMIN_ESCALATION_NUMBER = "919994993885";
+// 919994993885
 cron.schedule("0 11 * * *", async () => {
   console.log("🔄 Running counsellor inactivity escalation cronjob...");
   const EXCLUDED_NUMBERS = ["918667850844", "917397081629"];
