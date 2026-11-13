@@ -1320,7 +1320,8 @@ app.post('/api/website', async (req, res) => {
     const followUp = `Hi ${First || "there"}! 👋 Thanks for showing interest in Gateway Software Solutions. We’re excited to have you on board and can’t wait to help you kickstart your learning journey! 🚀`;
 
     // await sendDynamicMessage(fullNumber,followUp)
-    await sendfixedtemplate2(fullNumber)
+    // await sendfixedtemplate2(fullNumber)
+     await sendEntryWelcomeTemplate(userChat)
     userChat.conversations.push({
       userMsg: `Hi, I'm ${First || "there" } from ${college || "Not mentioned"}. We have ${NoofStudent || "0" } students interested in the internship program for ${internshipdurationcheckbox || "Not mentioned"} `,
       botReply: followUp,
@@ -1419,7 +1420,7 @@ app.post('/api/enquiry', async (req, res) => {
     const followUp = `Hi ${userName || "there"}! 👋 Thanks for showing interest in Gateway Software Solutions. We’re excited to have you on board and can’t wait to help you kickstart your learning journey! 🚀`;
 
     // await sendDynamicMessage(fullNumber,followUp)
-    await sendfixedtemplate2(fullNumber)
+    await sendEntryWelcomeTemplate(userChat)
     userChat.conversations.push({
       userMsg: `Hi, I'm ${userName || "there" } , I have enquired about ${course || "N/A"} for ${programtype || 'Specified hours'} `,
       botReply: followUp,
@@ -1481,6 +1482,7 @@ app.post("/ads/couns1",async (req,res)=>{
 
     // await sendDynamicMessage(fullNumber,followUp)
     // await sendfixedtemplate2(fullNumber)
+    await sendEntryWelcomeTemplate(userChat)
     userChat.conversations.push({
       userMsg: `Hi, I'm ${userName || "there" } from ${collegename} of ${studyyear} I was intersted in ${course} Internship for ${duration} `,
       botReply: followUp,
@@ -1548,6 +1550,7 @@ app.post("/ads/couns2",async (req,res)=>{
 
     // await sendDynamicMessage(fullNumber,followUp)
     // await sendfixedtemplate2(fullNumber)
+    await sendEntryWelcomeTemplate(userChat)
 
     await userChat.save();
 
@@ -1609,6 +1612,7 @@ app.post("/ads/couns3",async (req,res)=>{
 
     // await sendDynamicMessage(fullNumber,followUp)
     // await sendfixedtemplate2(fullNumber)
+    await sendEntryWelcomeTemplate(userChat)
 
     await userChat.save();
 
@@ -1765,7 +1769,8 @@ const location = `${details["city"] || "N/A"}`
     const followUp = `Hi ${userName || "there"}! 👋 Thanks for showing interest in Gateway Software Solutions. We’re excited to have you on board and can’t wait to help you kickstart your learning journey! 🚀`;
 
     // await sendDynamicMessage(fullNumber,followUp)
-    sendfixedtemplate2(fullNumber)
+    // sendfixedtemplate2(fullNumber)
+    await sendEntryWelcomeTemplate(userChat)
 const userMsg = `
 Hi, I'm ${userName || "there"}
 
@@ -2547,6 +2552,7 @@ app.post("/add", async (req, res) => {
     // ✅ 7. Send welcome message
     const mockMsg = `Hi ${userName || "there"}, Welcome to Gateway Software Solutions Coimbatore! I'm Minmini, your AI assistant.`;
     // await sendDynamicMessage(fullNumber, mockMsg);
+    await sendEntryWelcomeTemplate(userChat)
 
     // ✅ 8. Respond success
     return res.status(200).json({
@@ -3576,6 +3582,58 @@ async function sendRequestConfirmationMsg(to, name, supportUrl) {
 
 // sendRequestConfirmationMsg("919360549855","sharan","919629344584")
 
+
+// entry_1 — initial message for every newly created lead.
+// {{1}} lead name (Chat.userName), {{2}} counsellor name (User.username), {{3}} counsellor number (User.userNumber)
+// Never throws: a WhatsApp failure must not break lead creation.
+async function sendEntryWelcomeTemplate(userChat) {
+  try {
+    if (!userChat || !userChat.userNumber) return null;
+
+    // assignedto is set by the Chat pre-save hook, so it is available on the saved doc.
+    const counsellor = userChat.assignedto
+      ? await User.findOne({ username: userChat.assignedto })
+      : null;
+
+    const clean = (v, fallback) => cleanWhatsAppText(String(v ?? "").trim()) || fallback;
+    const to = cleanIndianMobileNumber(userChat.userNumber);
+
+    const response = await axios.post(
+      `https://graph.facebook.com/v22.0/${PHONE_NUMBER_ID}/messages`,
+      {
+        messaging_product: "whatsapp",
+        to,
+        type: "template",
+        template: {
+          name: "entry_1",
+          language: { code: "en" },
+          components: [
+            {
+              type: "body",
+              parameters: [
+                { type: "text", text: clean(userChat.userName, "there") },
+                { type: "text", text: clean(counsellor?.username, "our team") },
+                { type: "text", text: clean(counsellor?.userNumber, "our helpline") },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${ACCESS_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+    console.log("✅ entry_1 sent to", to, response.data);
+    return response.data;
+  } catch (error) {
+    console.error("❌ Error sending entry_1 template:", error.response?.data || error.message);
+    return null;
+  }
+}
+
 async function sendInternmsg(to, param1 , param2) {
   try {
     to = cleanIndianMobileNumber(to)
@@ -3950,19 +4008,7 @@ app.post("/notify/addlead", async (req, res) => {
       });
     }
 
-    const assignedUser = await User.findOne({
-      username: user.assignedto
-    });
-
-    console.log("Assigned User:", assignedUser.userNumber);
-
-  const notificationPayload = `Hi ${user.userName} Thanks for interest in Gateway Software Solutions`;
-
-    // 4️⃣ Send message to counsellor
-        console.log(user.userNumber, notificationPayload)
-      //  sendEnrollmentmsg(user.userNumber,user.userName,user.course)
-        sendRequestConfirmationMsg(user.userNumber,user.userName, assignedUser.userNumber)
-
+await sendEntryWelcomeTemplate(userChat)
     console.log("Lead notified")
 
     return res.status(200).json({
