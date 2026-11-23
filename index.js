@@ -2440,7 +2440,7 @@ async function sendfixedtemplate (to) {
         to,
         type: "template",
         template: {
-          name: "welcome_appin", // default pre-approved template name
+          name: "welcome_gateway", // default pre-approved template name
           language: { code: "en" },
           // ✅ Optional: pass dynamic parameters if your template supports them
           components: [
