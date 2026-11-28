@@ -173,10 +173,10 @@ async function fetchTextFromUrl(url) {
   }
 }
 
-setInterval(fetchCompanyInfo, 120 * 60 * 1000);
+// setInterval(fetchCompanyInfo, 120 * 60 * 1000);
 
 // --- Auto-run when server starts ---
-fetchCompanyInfo(); // fetch once immediately 
+// fetchCompanyInfo(); // fetch once immediately 
 
 
 
