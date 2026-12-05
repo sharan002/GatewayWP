@@ -2,7 +2,7 @@
 // collection (key: "branches", managed from the CRM); defaults are used until it is saved.
 const mongoose = require("mongoose");
 
-const DEFAULT_BRANCHES = ["Coimbatore", "Chennai", "Madurai"];
+const DEFAULT_BRANCHES = ["Coimbatore", "Chennai", "Madurai","Erode"];
 
 async function getBranches() {
   try {
